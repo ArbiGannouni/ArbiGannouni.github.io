@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nagi — L’art du sushi</title>
+<link rel="stylesheet" href="style.css">
+<main>
+<section id="stage" aria-label="La création du nigiri en cinq gestes">
+<div id="blue" class="panel"></div><div id="coal" class="panel"></div><div id="red" class="panel"></div><div id="white" class="panel"></div>
+<canvas id="paper"></canvas>
+<header>
+<button class="logo" data-to="0" aria-label="Nagi, accueil"><svg viewBox="0 0 42 42"><clipPath id="c"><circle cx="21" cy="21" r="20"/></clipPath><g clip-path="url(#c)" fill="none" stroke="currentColor" stroke-width="2"><path fill="#cb3623" stroke="none" d="M1 20A20 20 0 0 1 41 20Q31 24 21 19T1 20"/><path id="wave" d="M-4 27Q8 18 21 23.5T46 22"/><use href="#wave" y="4"/><use href="#wave" y="8"/><use href="#wave" y="12"/><use href="#wave" y="16"/></g></svg>NAGI</button>
+<nav><button data-to="0">La création</button><button data-to="4">Le nigiri</button><button id="house">La maison</button></nav>
+<button id="bag"><svg width="20" height="23" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 8H20L22 24H2Z M8 11V6a4 4 0 0 1 8 0V11"/></svg>Panier (<span id="count">0</span>)</button>
+</header>
+<div id="rail"></div>
+<div id="brush"><img src="ink.webp" alt="凪鮨"><div>日本料理<b>凪<br>鮨</b></div></div>
+<div class="heading" id="intro"><h1>L’art du sushi</h1><div class="sub">Le grain parfait</div></div>
+<div class="heading title">De l’océan</div><div class="heading title">À la flamme</div><div class="heading title">La touche finale</div><div class="heading title">L’art du service</div>
+<canvas id="scene" role="img" aria-label="Nigiri de saumon assemblé au fil du défilement"></canvas>
+<canvas id="fx"></canvas>
+<div id="notes"><span></span><span></span></div>
+<button id="scroll" aria-label="Étape suivante"><svg width="22" height="32" fill="none" stroke="currentColor"><path d="M11 1V29M4 22L11 29 18 22"/></svg></button>
+<div id="order" hidden><div><h2>Nigiri saumon aburi</h2>Saumon snacké, teriyaki, cébette et sésame</div><div class="qty"><button aria-label="Diminuer">−</button><output>1</output><button aria-label="Augmenter">+</button></div><strong id="price">12,00 €</strong><button class="cta" id="buy">Commander</button></div>
+</section></main>
+<dialog><form method="dialog"><button aria-label="Fermer">×</button></form><article></article></dialog>
+<script src="three.min.js"></script><script src="gsap.min.js"></script><script src="ScrollTrigger.min.js"></script><script src="app.js"></script>
+</html>
