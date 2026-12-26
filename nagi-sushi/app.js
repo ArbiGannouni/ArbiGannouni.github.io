@@ -21,35 +21,65 @@ function basket(){
 $('#bag').onclick=basket
 $('#buy').onclick=()=>{cart+=qty;basket()}
 all('#order .qty button').forEach((b,i)=>b.onclick=()=>{qty=Math.max(1,qty+(i?1:-1));$('output').textContent=qty;$('#price').textContent=euro(qty)})
-const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(0,1,1,0,.1,200)
-camera.position.z=100
-let renderer,ctx,W,H,dpr
+// Phone sprites share a single 2D surface. Load Three only for the desktop scene.
+const compact=matchMedia('(pointer:coarse),(max-width:760px)').matches
+let scene,camera,renderer,ctx,W,H,dpr
 const screen=$('#scene'),fx=$('#fx').getContext('2d')
-try{renderer=new THREE.WebGLRenderer({canvas:screen,antialias:true,alpha:true})}catch{ctx=screen.getContext('2d')}
+async function initScene(){
+ if(!compact){
+  try{
+   await new Promise((done,fail)=>{
+    const script=document.createElement('script')
+    script.src='three.min.js';script.onload=done;script.onerror=fail
+    document.head.append(script)
+   })
+   scene=new THREE.Scene()
+   camera=new THREE.OrthographicCamera(0,1,1,0,.1,200)
+   camera.position.z=100
+   renderer=new THREE.WebGLRenderer({canvas:screen,antialias:true,alpha:true})
+  }catch{ /* Use the same 2D path if WebGL is unavailable. */ }
+ }
+ if(!renderer)ctx=screen.getContext('2d')
+}
 const layers={},surface=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h})
-const fish=surface(970,375),fc=fish.getContext('2d'),shade=surface(512,140),sc=shade.getContext('2d')
+const scale=compact ? .625 : 1,fish=surface(Math.ceil(970*scale),Math.ceil(375*scale)),fc=fish.getContext('2d'),shade=surface(512,140),sc=shade.getContext('2d')
+fc.scale(scale,scale)
 sc.scale(256,70)
 const shadow=sc.createRadialGradient(1,1,0,1,1,1)
 shadow.addColorStop(0,'#1f100aaa');shadow.addColorStop(.5,'#1f100a65');shadow.addColorStop(1,'#1f100a00')
 sc.fillStyle=shadow;sc.fillRect(0,0,2,2)
 function layer(id,img){
+ if(ctx){layers[id]=img;return}
  const map=new THREE.CanvasTexture(img);if(id==="fish"){map.generateMipmaps=false;map.minFilter=THREE.LinearFilter};map.colorSpace=THREE.SRGBColorSpace
  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(),new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:THREE.DoubleSide}))
  mesh.renderOrder=scene.children.length;scene.add(mesh);layers[id]=mesh
 }
 function place(id,x,y,w,h,a=0,opacity=1){
- let m=layers[id],img=m.material.map.image
- m.visible=opacity>.001
- if(!m.visible)return
+ const m=layers[id],img=ctx?m:m.material.map.image
  h=h||Math.abs(w)*img.height/img.width
- m.position.set(x,H-y,0);m.scale.set(w,h,1);m.rotation.z=-a;m.material.opacity=opacity
- if(ctx){ctx.save();ctx.globalAlpha=opacity;ctx.translate(x,y);ctx.rotate(a);ctx.scale(Math.sign(w),1);ctx.drawImage(img,-Math.abs(w)/2,-h/2,Math.abs(w),h);ctx.restore()}
+ const radius=.5*(Math.abs(w)+h)
+ const visible=opacity>.001&&y+radius>0&&y-radius<H&&x+radius>0&&x-radius<W
+ if(ctx){
+  if(!visible)return
+  ctx.save();ctx.globalAlpha=opacity;ctx.translate(x,y);ctx.rotate(a);ctx.scale(Math.sign(w),1)
+  ctx.drawImage(img,-Math.abs(w)/2,-h/2,Math.abs(w),h);ctx.restore()
+ }else{
+  m.visible=visible
+  if(!visible)return
+  m.position.set(x,H-y,0);m.scale.set(w,h,1);m.rotation.z=-a;m.material.opacity=opacity
+ }
 }
 function resize(){
- W=stage.clientWidth;H=stage.clientHeight;dpr=Math.min(W<800?1.5:2,devicePixelRatio)
+ const width=stage.clientWidth,height=stage.clientHeight
+ if(width===W&&height===H)return
+ W=width;H=height;dpr=Math.min(compact?1.35:2,devicePixelRatio)
  if(renderer){renderer.setPixelRatio(dpr);renderer.setSize(W,H,false);camera.right=W;camera.top=H;camera.updateProjectionMatrix()}
- for(let c of [ctx,fx].filter(Boolean)){c.canvas.width=W*dpr;c.canvas.height=H*dpr;c.setTransform(dpr,0,0,dpr,0,0)}
- const paper=$('#paper');paper.width=W;paper.height=H
+ for(let c of [ctx,fx].filter(Boolean)){
+  const ratio=compact&&c===fx?1:dpr
+  c.canvas.width=W*ratio;c.canvas.height=H*ratio;c.setTransform(ratio,0,0,ratio,0,0)
+ }
+ if(compact&&$('#paper').dataset.ready)return
+ const paper=$('#paper');paper.dataset.ready=1;paper.width=W;paper.height=H
  const p=paper.getContext('2d'),data=p.createImageData(W,H)
  for(let i=0;i<data.data.length;i+=4){data.data[i]=data.data[i+1]=data.data[i+2]=Math.random()<.5?0:255;data.data[i+3]=Math.random()*14}
  p.putImageData(data,0,0)
@@ -57,34 +87,56 @@ function resize(){
 }
 const imgs={}
 async function start(){
- await Promise.all('rice raw grill final plate sticks wasabi wood'.split(' ').map(async k=>{let img=imgs[k]=new Image();img.src=k+'.webp';await img.decode()}))
+ await Promise.all([initScene(),...'rice wood raw wasabi grill final plate sticks'.split(' ').map(async k=>{let img=imgs[k]=new Image();img.src=k+'.webp';await img.decode()})])
  for(let k of ['floor','plate','sticks','contact','wood','right','rice','under','fish','wasabi'])layer(k,imgs[k]||(k==='right'?imgs.wood:k==='fish'?fish:shade))
  resize()
  gsap.registerPlugin(ScrollTrigger)
  ScrollTrigger.config({ignoreMobileResize:true})
- const obj={t:0},tl=gsap.timeline({paused:true,defaults:{ease:'none'}})
- tl.to(obj,{t:5,duration:5},0)
- const panel=(id,start,duration,y=0)=>tl.to(id,{yPercent:y-100,duration},start)
- panel('#blue',.66,.7);panel('#coal',1.8,.53);panel('#red',2.9,.19,93);panel('#red',3.12,.57,56);panel('#red',3.69,.41);panel('#white',4.1,.49)
- tl.to('#brush,#intro',{y:()=>-H*1.02,duration:.75},.57)
- all('.title').forEach((el,i)=>{
- let begin=[.97,2.02,3.09,4.32][i],end=[1.81,2.93,3.98,6][i]
- tl.fromTo(el,{y:()=>H*(i===2?.75:.32),opacity:0},{opacity:1,y:()=>i===2?H*.57:0,duration:.27},begin)
- if(i<3)tl.to(el,{opacity:0,y:()=>-H*.22,duration:.35},end)
+ const tl=gsap.timeline({paused:true,defaults:{ease:'none'}})
+ tl.to({t:0},{t:5,duration:5},0)
+ // Explicit endpoints keep reverse scrolling and orientation changes deterministic.
+ function panel(id,from,to,at,duration){
+  tl.fromTo(id,{yPercent:from},{yPercent:to,duration,immediateRender:false},at)
+ }
+ panel('#blue',0,-100,.66,.7)
+ panel('#coal',0,-100,1.8,.53)
+ panel('#red',0,-7,2.9,.19)
+ panel('#red',-7,-44,3.12,.57)
+ panel('#red',-44,-100,3.69,.41)
+ panel('#white',0,-100,4.1,.49)
+ tl.fromTo('#brush,#intro',{y:0},{y:()=>-H*1.02,duration:.75},.57)
+ const titles=all('.title')
+ titles.forEach((el,i)=>{
+  const begin=[1.32,2.1,3.09,4.53][i],end=[1.85,2.96,4.05][i]
+  tl.fromTo(el,{yPercent:50,opacity:0},{yPercent:0,opacity:1,duration:.1},begin)
+  if(i<3)tl.to(el,{opacity:0,yPercent:-50,duration:.1},end)
  })
- function update(p){let t=light.matches?stops[Math.min(4,Math.floor(p*5))]:p*5;tl.time(t);draw(t)}
- ScrollTrigger.create({trigger:main,start:'top top',end:()=>main.offsetHeight*(light.matches?.8:5/6),onUpdate:s=>update(s.progress),onRefresh:s=>{resize();tl.invalidate();update(s.progress)}})
+ let last=-1,queued=0,progress=0
+ function update(p){
+  const t=light.matches?stops[Math.min(4,Math.floor(p*5))]:p*5
+  if(t===last)return
+  last=t;tl.time(t);draw(t)
+ }
+ ScrollTrigger.create({trigger:main,start:'top top',end:()=>main.offsetHeight*(light.matches?.8:5/6),
+  onUpdate:s=>{
+   progress=s.progress
+   if(!compact)return update(progress)
+   if(!queued)queued=requestAnimationFrame(()=>{queued=0;update(progress)})
+  },onRefresh:s=>{cancelAnimationFrame(queued);queued=0;const oldH=H;resize();if(oldH!==H)tl.invalidate();last=-1;update(s.progress)}})
  light.addEventListener('change',()=>ScrollTrigger.refresh())
+ // A collapsing browser toolbar changes dvh but not the scene's logical size.
+ // Let CSS handle those small resizes. Rebuild on rotation or split-screen changes.
  let pending
  new ResizeObserver(()=>{
   clearTimeout(pending)
-  if(stage.clientWidth!==W||stage.clientHeight!==H)pending=setTimeout(()=>ScrollTrigger.refresh(),160)
+  if(stage.clientWidth!==W||Math.abs(stage.clientHeight-H)>H*.24)
+   pending=setTimeout(()=>ScrollTrigger.refresh(),120)
  }).observe(stage)
 }
 const clamp=x=>Math.min(1,Math.max(0,x)),ease=x=>(x=clamp(x),x*x*(3-2*x))
 let previousFish
 function texture(burn,sauce,herbs){
- const key=[burn,sauce,herbs].join(',')
+ const key=burn+sauce+herbs
  if(key===previousFish)return
  previousFish=key
  fc.clearRect(0,0,970,375);fc.drawImage(imgs.raw,0,27)
@@ -93,25 +145,44 @@ function texture(burn,sauce,herbs){
  for(let [i,x] of [260,390,605,755].entries()){let h=380*ease(sauce*1.7-i*.19);if(h<16)continue;fc.moveTo(x-65,16);fc.lineTo(x+65,16);fc.lineTo(x+34-h*.27,h);fc.lineTo(x-64-h*.27,h);fc.closePath()}
  fc.clip();fc.drawImage(imgs.final,0,0);fc.restore()}
  if(herbs){fc.globalAlpha=herbs;fc.drawImage(imgs.final,0,0);fc.globalAlpha=1}
- layers.fish.material.map.needsUpdate=true
+ if(renderer)layers.fish.material.map.needsUpdate=true
 }
+const dots=all('#rail button'),header=$('header'),next=$('#scroll'),order=$('#order'),notes=$('#notes')
+const labels=[['',''],['Saumon frais','Wasabi'],['','Saumon snacké'],['Sauce teriyaki','Sésame torréfié'],['Teriyaki','Cébette fraîche']]
+let active=-1,fxVisible=false
 function draw(t){
  let u=(a,b)=>ease((t-a)/(b-a)),mob=W<=760&&H>540,finish=u(4.04,4.65),lift=u(.55,1.5),turn=u(1.57,2.39)-u(2.45,3.1),drop=u(.97,1.49),burn=u(2.32,2.84),sauce=u(3.15,3.57),herbs=u(3.54,3.89)
  step=t<.97?0:t<2.06?1:t<3.09?2:finish<.57?3:4
- all('#rail button').forEach((b,i)=>b.classList.toggle('active',step===i))
- rail.style.top=mob?"31%":(32+18*lift)+"%";const ivory='#fff8eb',dark='#191812'
- $('header').style.color=t>1.31&&t<4.55?ivory:dark
- rail.style.color=t>1.11&&t<4.39?ivory:dark
- rail.style.setProperty('--rust',step===3?"#ffdda1":'#bc301c')
- $('#scroll').style.color=t>.71&&t<4.15?ivory:dark
- $('#scroll').hidden=t>4.11
- $('#order').hidden=t<4.55
- all('.title')[3].style.color=dark
- const notes=$('#notes'),words=[['',''],['Saumon frais','Wasabi'],['','Saumon snacké'],['Sauce teriyaki','Sésame torréfié'],['Teriyaki','Cébette fraîche']][step]
- notes.style.opacity=(u(1.28,1.52)-u(1.8,2.03))+(u(2.29,2.44)-u(2.99,3.11))+(u(3.52,3.8)-u(4.01,4.19))+u(4.49,4.7)
- notes.style.color=step===4?dark:ivory
- ;[...notes.children].forEach((el,i)=>{if(el.textContent!==words[i])el.textContent=words[i];el.hidden=!words[i]})
- fx.clearRect(0,0,W,H);ctx?.clearRect(0,0,W,H)
+ if(active!==step){
+  active=step
+  dots.forEach((b,i)=>b.classList.toggle('active',step===i))
+  ;[...notes.children].forEach((el,i)=>{el.textContent=labels[step][i];el.hidden=!el.textContent})
+  notes.classList.toggle('last',step===4)
+ }
+ // Match each label to the actual rising edge instead of tinting the entire rail at once.
+ const edge=t<4.1?1-clamp((t-.66)/.7):1-clamp((t-4.1)/.49)
+ const onDark=y=>t<4.1?y>=edge:y<edge
+ const center=mob?.31:.32+.18*lift
+ const spacing=mob?Math.min(44,Math.max(30,.05*H))+2:Math.min(54,Math.max(32,.054*H))+2
+ const top=Number((center*100).toFixed(2))+'%'
+ if(rail.style.top!==top)rail.style.top=top
+ dots.forEach((b,i)=>{
+  const y=center+(i-2)*spacing/H
+  b.classList.toggle('inverse',onDark(y))
+  b.classList.toggle('crossing',Math.abs(y-edge)*H<12)
+ })
+ header.classList.toggle('inverse',onDark(compact?.046:.07))
+ header.classList.toggle('crossing',edge>0&&edge<.14)
+ header.classList.toggle('serving',t>=4.1)
+ next.classList.toggle('inverse',onDark(.94))
+ next.classList.toggle('crossing',edge>.87&&edge<1)
+ if(next.hidden!==(t>4.11))next.hidden=t>4.11
+ if(order.hidden!==(t<4.6))order.hidden=t<4.6
+ const opacity=(u(1.48,1.56)-u(1.94,2.02))+(u(2.31,2.42)-u(2.96,3.08))+(u(3.55,3.75)-u(4.1,4.21))+u(4.55,4.68)
+ if(notes.style.opacity!==String(opacity))notes.style.opacity=opacity
+ if(fxVisible)fx.clearRect(0,0,W,H)
+ fxVisible=t>2.2&&t<3.92
+ ctx?.clearRect(0,0,W,H)
  const unit=Math.min(W*(mob?.84:.416),H*.733),w=unit*(.88+.12*lift-.17*turn-.21*finish),x=W/2,y=H*((mob?.575:.606)-.02*lift-.073*(u(2.92,3.46)-u(4.22,4.6))-(mob?.12:.045)*finish),angle=-.092+.11*lift+.24*turn+.035*finish
  const r=w*.735,ph=unit*(mob?.94:1.43),py=H*(mob?.463:.56)+H*(1-u(4.06,4.56))
  place('floor',x,py+ph*.154,ph*1.07,ph*.28,0,.87)
@@ -133,14 +204,31 @@ function draw(t){
 }
 function flame(x,y,w,t,p){
  const c=fx;c.save();c.translate(x,y);c.rotate(W<=760?.74:.55);c.scale(w,w);c.globalCompositeOperation='lighter'
- for(let j=0;j<26;j++){
- c.globalAlpha=p*(j===0?.54:.11);let g=c.createLinearGradient(-.7,0,.1,0)
+ for(let j=0;j<(compact?8:26);j++){
+ c.globalAlpha=p*(j===0?.54:compact?.35:.11);let g=c.createLinearGradient(-.7,0,.1,0)
  g.addColorStop(0,'#147aff00');g.addColorStop(.39,'#115cff');g.addColorStop(.69,'#48cbff');g.addColorStop(.86,'#ff9225');g.addColorStop(1,'#fc410000')
  c.fillStyle=g;c.beginPath();let d=Math.sin(128*t+j*2.6)*.058,k=Math.cos(j+93*t)*.048
  c.moveTo(-.84,d*.6);c.bezierCurveTo(-.58,d-.06,-.08,k-.034,.12+d,k);c.bezierCurveTo(-.15,k+.04,-.36,d+.096,-.84,d*.6);c.fill()
  }c.restore()
 }
+// Bake the soft plume once instead of blurring moving paths every frame on a phone.
+let mist
+function mobileSteam(x,y,w,t,p){
+ if(!mist){
+  mist=surface(88,164)
+  const c=mist.getContext('2d')
+  c.filter='blur(4px)';c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=6
+  c.beginPath();c.moveTo(44,160);c.bezierCurveTo(96,102,0,82,54,14);c.stroke()
+ }
+ fx.save()
+ for(let i=-1;i<=1;i++){
+  fx.globalAlpha=p*.52
+  fx.drawImage(mist,x+w*(.095*i-.12+.036*Math.sin(9*t+i)),y-w*(.41+.05*Math.sin(6*t+i)),w*.24,w*.45)
+ }
+ fx.restore()
+}
 function steam(x,y,w,t,p){
+ if(compact)return mobileSteam(x,y,w,t,p)
  fx.save();fx.translate(x,y);fx.filter='blur('+w*.008+'px)'
  for(let j=0;j<(W<760?9:22);j++){fx.strokeStyle='rgba(255,255,255,'+(W<760?.11:.054)*p+')';fx.lineWidth=w*.009;fx.beginPath()
  for(let i=0;i<60;i++){let z=i/60;fx.lineTo(w*(.11*Math.sin(j*67)+.05*Math.sin(z*8-t*11+j*.28)*z),-w*z*(.2+.32*Math.sin(j*2+t)**2))}
